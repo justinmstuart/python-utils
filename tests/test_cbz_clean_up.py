@@ -2,7 +2,7 @@
 
 import os
 
-import scripts.cbz_clean_up as cbz_clean_up
+from scripts import cbz_clean_up
 from tests.test_helpers import run_cli_with_env
 
 

@@ -132,7 +132,9 @@ def process_pdf_files(directory, quality=100, max_height=1024):
 
 def parse_args(argv=None):
     """Parse optional CLI arguments for non-interactive use."""
-    parser = argparse.ArgumentParser(description="Convert PDF files to optimized CBZ files recursively.")
+    parser = argparse.ArgumentParser(
+        description="Convert PDF files to optimized CBZ files recursively."
+    )
     parser.add_argument("--directory", help="Directory to process (overrides env/prompt).")
     parser.add_argument("--quality", type=int, default=100, help="Image quality (default: 100).")
     parser.add_argument(

@@ -145,7 +145,10 @@ def main(argv=None):
     args = parse_args(argv)
 
     # Get the target directory from the user
-    directory = get_directory_from_env_or_prompt('MP3_METADATA_STRIPPER_DIR', cli_value=args.directory)
+    directory = get_directory_from_env_or_prompt(
+        'MP3_METADATA_STRIPPER_DIR',
+        cli_value=args.directory,
+    )
     print(f"📁 Processing directory: {directory}")
 
     print_newline()

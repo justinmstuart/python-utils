@@ -3,9 +3,13 @@
 Covers main functions using test_mp3_metadata_stripper.py as template.
 """
 
+import io
 import zipfile
 import tempfile
+
 import pytest
+from PIL import Image
+
 import scripts.cbz_processor as cbz
 from scripts.cbz_processor import (
     clean_file_naming,
@@ -265,26 +269,34 @@ def test_compress_cbz_branches(monkeypatch, tmp_path, mode, height):
     class DummyImg:
         """Dummy image class for simulating PIL.Image behavior."""
         def __init__(self, mode, height):
+            """Store the image mode and height used by the test."""
             self.mode = mode
             self.height = height
             self.width = 1000
             self.format = "PNG"
             self.resized = False
         def convert(self, m):
+            """Switch the image mode and return self for chaining."""
             self.mode = m
             return self
         def resize(self, *_, **__):
+            """Mark the image as resized and return self for chaining."""
             self.resized = True
             return self
         def save(self, path, *_, **__):
+            """Write placeholder image bytes to the requested path."""
             with open(path, "wb") as f:
                 f.write(b"img")
-            return None
         def __enter__(self):
+            """Return self for context manager use."""
             return self
         def __exit__(self, *_, **__):
+            """Do not suppress exceptions when leaving the context."""
             return False
-    monkeypatch.setattr("PIL.Image.open", lambda path, mode=mode, height=height: DummyImg(mode, height))
+    monkeypatch.setattr(
+        "PIL.Image.open",
+        lambda path, mode=mode, height=height: DummyImg(mode, height),
+    )
     cbz_path = tmp_path / "test.cbz"
     with zipfile.ZipFile(cbz_path, 'w') as zf:
         zf.writestr("image.png", b"fake")
@@ -346,13 +358,18 @@ def test_compress_cbz_extractall_exception(monkeypatch, tmp_path):
         zf.writestr("image.png", b"fake")
 
     class DummyZip:
+        """Minimal ZipFile stand-in that fails during extraction."""
         def __enter__(self):
+            """Return self for context manager use."""
             return self
-        def __exit__(self, *args):
+        def __exit__(self, *_args):
+            """Do not suppress exceptions when leaving the context."""
             return False
         def infolist(self):
+            """Return an empty member list."""
             return []
         def extractall(self, *_args, **_kwargs):
+            """Simulate an extraction failure."""
             raise RuntimeError("extract fail")
 
     monkeypatch.setattr(zipfile, "ZipFile", lambda *a, **k: DummyZip())
@@ -389,8 +406,6 @@ def test_compress_cbz_preserves_non_image_files_and_image_names(tmp_path):
         zf.writestr("ComicInfo.xml", "<ComicInfo></ComicInfo>")
         zf.writestr("notes.txt", "hello")
         # real JPEG bytes (Pillow can identify/save)
-        from PIL import Image
-        import io
         img = Image.new("RGB", (100, 200), color="red")
         buf = io.BytesIO()
         img.save(buf, format="JPEG")
@@ -433,13 +448,15 @@ def test_compress_cbz_with_output_path(monkeypatch, tmp_path):
         height = 100
         width = 100
         format = 'PNG'
-        def save(self, path, *args, **kwargs):
+        def save(self, path, *_args, **_kwargs):
             """Mock save."""
             with open(path, "wb") as f:
                 f.write(b"img")
         def __enter__(self):
+            """Return self for context manager use."""
             return self
-        def __exit__(self, *args):
+        def __exit__(self, *_args):
+            """Do not suppress exceptions when leaving the context."""
             return False
 
     monkeypatch.setattr("PIL.Image.open", lambda path: DummyImg())

@@ -221,7 +221,10 @@ def test_trim_filenames_main_with_cli_args(monkeypatch, tmp_path, capsys):
     file1 = tmp_path / "abcfile1.txt"
     file1.write_text("data")
     # ensure no prompt is used
-    monkeypatch.setattr("builtins.input", lambda *_: (_ for _ in ()).throw(AssertionError("prompted")))
+    monkeypatch.setattr(
+        "builtins.input",
+        lambda *_: (_ for _ in ()).throw(AssertionError("prompted")),
+    )
     trim.main(["--directory", str(tmp_path), "--chars", "3"])
     out = capsys.readouterr().out
     assert "Processing directory" in out

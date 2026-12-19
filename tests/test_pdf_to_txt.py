@@ -77,7 +77,15 @@ def test_convert_pdf_to_txt_writes_text_next_to_pdf(monkeypatch, tmp_path):
     monkeypatch.setattr(
         pdf_to_txt,
         "pdfplumber",
-        type("M", (), {"open": staticmethod(lambda _: DummyPdf([DummyPage("Hello"), DummyPage("World")]))}),
+        type(
+            "M",
+            (),
+            {
+                "open": staticmethod(
+                    lambda _: DummyPdf([DummyPage("Hello"), DummyPage("World")])
+                )
+            },
+        ),
     )
 
     txt_path = pdf_to_txt.convert_pdf_to_txt(str(pdf_path))

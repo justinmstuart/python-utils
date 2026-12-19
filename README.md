@@ -23,6 +23,7 @@ Scripts are fully tested, linted, and compatible with both direct execution and 
 ## Getting Started
 
 ```bash
+python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
