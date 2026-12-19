@@ -120,7 +120,7 @@ Processing complete. 🥳
 🛑 Failed to trim chars from 0
 ```
 
-**Safety:** Renames files in place without a backup. Review the paths with a dry run on a copied directory before running on irreplaceable files.
+**Safety:** Renames files in place without a backup. Test on a copied directory before running on irreplaceable files.
 
 ### mp3_metadata_stripper.py
 
@@ -169,7 +169,7 @@ Processing complete. 🥳
 python -m scripts.cbz_processor --directory ~/comics --quality 80 --max-height 1024
 ```
 
-**Behavior and output:** For each `.cbz` file, creates a backup named `<filename>_original.cbz` in the same directory, rewrites the archive with optimized images, and reports bytes saved. Non-CBZ files are counted as skipped.
+**Behavior and output:** For each `.cbz` file, creates a backup named `<filename>_original.cbz` in the same directory, rewrites the archive with optimized images, and reports the space saved in MB. Non-CBZ files are counted as skipped.
 
 ```text
 📁 Processing directory: /home/user/comics
