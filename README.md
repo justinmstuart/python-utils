@@ -36,7 +36,7 @@ python -m scripts.trim_filenames --directory /tmp/demo --chars 5
 
 ## Available Scripts
 
-Scripts are fully tested, linted, and compatible with both direct execution and Python's module runner (-m).
+Scripts are fully tested, linted, and run as Python modules from the repository root (`python -m scripts.<name>`).
 
 - **scripts/trim_filenames.py**: Recursively removes a specified number of characters from the beginning of filenames in a directory and its subdirectories.
 - **scripts/mp3_metadata_stripper.py**: Recursively removes metadata from mp3 and m4a files in a directory and its subdirectories.
@@ -49,7 +49,8 @@ Scripts are fully tested, linted, and compatible with both direct execution and 
 
 - Python 3.12+
 - Poppler (required by `pdf2image` for `scripts/pdf_to_cbz.py`; provides `pdftoppm`/`pdftocairo`)
-- The Python packages in `requirements.txt` (Pillow, pdf2image, pdfplumber, mutagen, etc.)
+- The pinned runtime Python packages in `requirements.txt` (Pillow, pdf2image, pdfplumber, mutagen, python-dotenv)
+- The pinned development tools in `requirements.dev.txt` (pylint, pytest, coverage) for linting and tests
 
 ## Getting Started
 
@@ -57,11 +58,13 @@ Scripts are fully tested, linted, and compatible with both direct execution and 
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+# Install development tools for linting and tests:
+pip install -r requirements.dev.txt
 ```
 
 ## Running Scripts and Configuration
 
-You can run any script directly or as a module:
+Run scripts as modules from the repository root. Direct execution (`python scripts/<script>.py`) is not supported because the scripts import from the `scripts` package:
 
 ```bash
 python -m scripts.trim_filenames
@@ -288,7 +291,7 @@ Processing complete. 🥳
 
 ## Linting & Code Quality
 
-To check code quality and style (using your project's .pylintrc):
+Install the development requirements first (`pip install -r requirements.dev.txt`), then check code quality and style using the project's .pylintrc:
 
 ```bash
 pylint --rcfile=.pylintrc scripts tests
@@ -296,7 +299,7 @@ pylint --rcfile=.pylintrc scripts tests
 
 ## Running Tests
 
-To run all tests:
+Install the development requirements first (`pip install -r requirements.dev.txt`), then run all tests:
 
 ```bash
 pytest
@@ -304,7 +307,7 @@ pytest
 
 ## Running Tests with Coverage
 
-To run all tests and check code coverage:
+With the development requirements installed, run all tests and check code coverage:
 
 ```bash
 coverage run -m pytest && coverage report --include=scripts/*

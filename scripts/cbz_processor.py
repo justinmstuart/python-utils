@@ -18,7 +18,7 @@ Requirements:
     - Pillow (pip install pillow)
 
 Usage:
-    python cbz_processor.py
+    python -m scripts.cbz_processor
     # Then enter the directory and other options when prompted
 
 Environment Variables:

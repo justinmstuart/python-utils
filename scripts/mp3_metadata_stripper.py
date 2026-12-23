@@ -9,7 +9,7 @@ Requirements:
     - mutagen library (pip install mutagen)
 
 Example usage:
-    python script.py
+    python -m scripts.mp3_metadata_stripper
     # Then enter the directory path when prompted
 """
 
