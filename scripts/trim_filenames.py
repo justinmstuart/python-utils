@@ -14,12 +14,12 @@ Features:
     - Safe handling of file conflicts and edge cases
 
 Usage:
-    Run the script directly:
-        python trim-filenames.py
+    Run as a module from the repository root:
+        python -m scripts.trim_filenames
 
     Or set environment variable:
         export TRIM_FILENAMES_DIR="/path/to/directory"
-        python trim-filenames.py
+        python -m scripts.trim_filenames
 
 Environment Variables:
     TRIM_FILENAMES_DIR (optional): Directory path to process files in

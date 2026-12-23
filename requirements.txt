@@ -1,8 +1,5 @@
-Pillow
-pdf2image
-pdfplumber
-coverage
-mutagen
-pylint
-pytest
-python-dotenv
+Pillow==13.0.0
+pdf2image==1.17.1
+pdfplumber==0.11.11
+mutagen==1.48.1
+python-dotenv==1.2.4

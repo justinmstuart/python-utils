@@ -14,11 +14,11 @@ Features:
     - Prints a summary of processed, skipped, and failed files
 
 Requirements:
-    - Python 3.6+
+    - Python 3.12+
     - Pillow (pip install pillow)
 
 Usage:
-    python cbz_processor.py
+    python -m scripts.cbz_processor
     # Then enter the directory and other options when prompted
 
 Environment Variables:
