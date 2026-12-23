@@ -8,6 +8,7 @@ and can rename files according to user input.
 
 Features:
     - Creates a backup of each original .cbz file as filename_original.cbz
+    - Skips backup archives and files that already have a backup
     - Compresses images inside CBZ archives and optionally resizes them
     - Skips non-CBZ files
     - Reports the amount of space saved for each file
@@ -153,7 +154,8 @@ def process_cbz_files(directory, quality, max_height):
     """
     Compress .cbz files in the given directory.
     For each file:
-        - Create a backup as filename_original.cbz
+        - Skip backup archives and files whose backup already exists
+        - Create a backup as filename_original.cbz if none exists
         - Compress images inside the CBZ
         - Print the amount of space saved
     Returns a summary dict for print_result.
@@ -177,6 +179,21 @@ def process_cbz_files(directory, quality, max_height):
         for filename in filenames:
             filepath = os.path.join(source_directory, filename)
             if filename.lower().endswith('.cbz'):
+                base, ext = os.path.splitext(filename)
+                if base.endswith('_original'):
+                    print(f"⏭️ Skipping backup archive: {filename}")
+                    counts["skipped_count"] += 1
+                    continue
+                original_copy_path = os.path.join(
+                    source_directory, f"{base}_original{ext}"
+                )
+                if os.path.lexists(original_copy_path):
+                    print(
+                        f"⏭️ Skipping {filename}: backup already exists at "
+                        f"{original_copy_path}"
+                    )
+                    counts["skipped_count"] += 1
+                    continue
                 try:
                     backup_and_compress_cbz(filepath, filename, source_directory)
                     counts["success_count"] += 1
