@@ -5,7 +5,7 @@ This script recursively removes metadata from MP3 and M4A files in a specified d
 It traverses through all subdirectories to find and process all audio files.
 
 Requirements:
-    - Python 3.6+
+    - Python 3.12+
     - mutagen library (pip install mutagen)
 
 Example usage:

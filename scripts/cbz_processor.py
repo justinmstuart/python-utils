@@ -14,7 +14,7 @@ Features:
     - Prints a summary of processed, skipped, and failed files
 
 Requirements:
-    - Python 3.6+
+    - Python 3.12+
     - Pillow (pip install pillow)
 
 Usage:
