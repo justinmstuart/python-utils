@@ -311,7 +311,7 @@ def test_process_cbz_files_print_output(capsys, tmp_path):
     assert "Optimized" in out or "Failed" in out or "Skipped" in out
     process_cbz_files(str(tmp_path), 80, 1024)
     out = capsys.readouterr().out
-    assert "Failed" in out or "Summary" in out
+    assert "Skipping" in out or "Failed" in out or "Summary" in out
 def test_process_cbz_files_summary_output(monkeypatch, capsys, tmp_path):
     """Test process_cbz_files summary output when compress_cbz fails."""
     cbz_path = tmp_path / "fail.cbz"
@@ -514,3 +514,85 @@ def test_process_cbz_files_same_name_different_subdirectories(monkeypatch, tmp_p
     assert result["success_count"] == 2
     assert (folder_a / "comic_original.cbz").exists()
     assert (folder_b / "comic_original.cbz").exists()
+
+
+def test_process_cbz_files_repeated_run_preserves_backup(
+    monkeypatch, tmp_path, capsys
+):
+    """Re-running must not overwrite backups or reprocess backup archives."""
+    cbz_path = tmp_path / "comic.cbz"
+    cbz_path.write_bytes(b"original")
+    compress_calls = []
+
+    def fake_compress(filepath, **_kwargs):
+        compress_calls.append(filepath)
+        with open(filepath, "wb") as handle:
+            handle.write(b"compressed")
+        return 0.5
+
+    monkeypatch.setattr("scripts.cbz_processor.compress_cbz", fake_compress)
+
+    first_result = process_cbz_files(str(tmp_path), 80, 1024)
+    backup_path = tmp_path / "comic_original.cbz"
+    assert first_result["success_count"] == 1
+    assert backup_path.read_bytes() == b"original"
+    assert cbz_path.read_bytes() == b"compressed"
+
+    capsys.readouterr()
+    second_result = process_cbz_files(str(tmp_path), 80, 1024)
+    output = capsys.readouterr().out
+
+    assert second_result["success_count"] == 0
+    assert second_result["failed_count"] == 0
+    assert len(compress_calls) == 1
+    assert backup_path.read_bytes() == b"original"
+    assert cbz_path.read_bytes() == b"compressed"
+    assert not (tmp_path / "comic_original_original.cbz").exists()
+    assert "backup already exists" in output
+
+
+def test_process_cbz_files_preserves_preexisting_backup(
+    monkeypatch, tmp_path, capsys
+):
+    """An existing backup must be preserved and its source left unprocessed."""
+    cbz_path = tmp_path / "comic.cbz"
+    backup_path = tmp_path / "comic_original.cbz"
+    cbz_path.write_bytes(b"replacement data")
+    backup_path.write_bytes(b"true original")
+    compress_calls = []
+    monkeypatch.setattr(
+        "scripts.cbz_processor.compress_cbz",
+        lambda filepath, **_kwargs: compress_calls.append(filepath),
+    )
+
+    result = process_cbz_files(str(tmp_path), 80, 1024)
+    output = capsys.readouterr().out
+
+    assert not compress_calls
+    assert result["success_count"] == 0
+    assert result["failed_count"] == 0
+    assert result["skipped_count"] == 2
+    assert backup_path.read_bytes() == b"true original"
+    assert cbz_path.read_bytes() == b"replacement data"
+    assert "backup already exists" in output
+
+
+def test_process_cbz_files_skips_backup_archives(monkeypatch, tmp_path, capsys):
+    """Backup archives in the tree are never treated as inputs."""
+    backup_path = tmp_path / "comic_original.CBZ"
+    backup_path.write_bytes(b"backup")
+    compress_calls = []
+    monkeypatch.setattr(
+        "scripts.cbz_processor.compress_cbz",
+        lambda filepath, **_kwargs: compress_calls.append(filepath),
+    )
+
+    result = process_cbz_files(str(tmp_path), 80, 1024)
+    output = capsys.readouterr().out
+
+    assert not compress_calls
+    assert result["success_count"] == 0
+    assert result["failed_count"] == 0
+    assert result["skipped_count"] == 1
+    assert not (tmp_path / "comic_original_original.CBZ").exists()
+    assert "Skipping backup archive" in output

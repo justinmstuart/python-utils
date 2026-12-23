@@ -183,7 +183,7 @@ Processing complete. 🥳
 python -m scripts.cbz_processor --directory ~/comics --quality 80 --max-height 1024
 ```
 
-**Behavior and output:** For each `.cbz` file, creates a backup named `<filename>_original.cbz` in the same directory, rewrites the archive with optimized images, and reports the space saved in MB. Non-CBZ files are counted as skipped.
+**Behavior and output:** For each `.cbz` file without an existing backup, creates a backup named `<filename>_original.cbz` in the same directory, rewrites the archive with optimized images, and reports the space saved in MB. Backup archives (`*_original.cbz`) and files whose backup already exists are skipped. Non-CBZ files are counted as skipped.
 
 ```text
 📁 Processing directory: /home/user/comics
@@ -198,7 +198,7 @@ Processing complete. 🥳
 🛑 Failed to process 0
 ```
 
-**Safety:** Overwrites the original `.cbz` in place, but writes a `<filename>_original.cbz` backup first. Verify the optimized archive before deleting backups with `cbz_clean_up.py`. Zip extraction rejects unsafe paths (zip-slip).
+**Safety:** Overwrites the original `.cbz` in place only when no backup exists yet; creates the `<filename>_original.cbz` backup first and never overwrites an existing backup. Verify the optimized archive before deleting backups with `cbz_clean_up.py`. Zip extraction rejects unsafe paths (zip-slip).
 
 ### cbz_clean_up.py
 
