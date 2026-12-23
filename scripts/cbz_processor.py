@@ -44,6 +44,9 @@ TITLES = {
 }
 
 VALID_IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg'}
+MAX_ARCHIVE_ENTRIES = 10_000
+MAX_ENTRY_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
+MAX_TOTAL_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024
 
 
 def get_file_size(file_path):
@@ -57,7 +60,27 @@ def get_file_size(file_path):
 def _safe_extract_zip(zip_ref, temp_dir):
     """Safely extract zip entries, preventing path traversal (zip-slip)."""
     temp_root = os.path.realpath(temp_dir)
-    for member in zip_ref.infolist():
+    members = zip_ref.infolist()
+    if len(members) > MAX_ARCHIVE_ENTRIES:
+        raise ValueError(
+            f"Archive contains too many entries: {len(members)} "
+            f"(limit: {MAX_ARCHIVE_ENTRIES})"
+        )
+    total_uncompressed = 0
+    for member in members:
+        if member.file_size > MAX_ENTRY_UNCOMPRESSED_BYTES:
+            raise ValueError(
+                f"Archive entry is too large: {member.filename} "
+                f"({member.file_size} bytes, limit: "
+                f"{MAX_ENTRY_UNCOMPRESSED_BYTES} bytes)"
+            )
+        total_uncompressed += member.file_size
+        if total_uncompressed > MAX_TOTAL_UNCOMPRESSED_BYTES:
+            raise ValueError(
+                "Archive uncompressed size is too large: "
+                f"{total_uncompressed} bytes (limit: "
+                f"{MAX_TOTAL_UNCOMPRESSED_BYTES} bytes)"
+            )
         member_path = os.path.realpath(os.path.join(temp_dir, member.filename))
         if not (member_path == temp_root or member_path.startswith(temp_root + os.sep)):
             raise ValueError(f"Unsafe path in archive: {member.filename}")

@@ -514,3 +514,45 @@ def test_process_cbz_files_same_name_different_subdirectories(monkeypatch, tmp_p
     assert result["success_count"] == 2
     assert (folder_a / "comic_original.cbz").exists()
     assert (folder_b / "comic_original.cbz").exists()
+
+@pytest.mark.parametrize(
+    ("entries", "limits", "message"),
+    [
+        (
+            {"a.txt": b"1", "b.txt": b"2"},
+            {"MAX_ARCHIVE_ENTRIES": 1},
+            "too many entries",
+        ),
+        (
+            {"a.txt": b"1234"},
+            {"MAX_ENTRY_UNCOMPRESSED_BYTES": 3},
+            "entry is too large",
+        ),
+        (
+            {"a.txt": b"123", "b.txt": b"123"},
+            {
+                "MAX_ENTRY_UNCOMPRESSED_BYTES": 10,
+                "MAX_TOTAL_UNCOMPRESSED_BYTES": 5,
+            },
+            "uncompressed size is too large",
+        ),
+    ],
+)
+def test_safe_extract_zip_rejects_oversized_archives(
+    tmp_path, monkeypatch, entries, limits, message
+):
+    """Extraction rejects archives exceeding count or size limits."""
+    for name, value in limits.items():
+        monkeypatch.setattr(cbz, name, value)
+    archive_path = tmp_path / "archive.cbz"
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        for name, content in entries.items():
+            archive.writestr(name, content)
+    extract_dir = tmp_path / "extracted"
+    extract_dir.mkdir()
+    with zipfile.ZipFile(archive_path) as archive:
+        with pytest.raises(ValueError, match=message):
+            cbz._safe_extract_zip(  # pylint: disable=protected-access
+                archive, str(extract_dir)
+            )
+    assert not list(extract_dir.iterdir())
