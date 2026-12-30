@@ -27,6 +27,7 @@ Environment Variables:
 """
 
 import argparse
+import errno
 import os
 import re
 import shutil
@@ -45,6 +46,64 @@ TITLES = {
 }
 
 VALID_IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg'}
+
+HARDLINK_UNSUPPORTED_ERRNOS = {
+    errno.EACCES,
+    errno.ENOSYS,
+    errno.ENOTSUP,
+    errno.EOPNOTSUPP,
+    errno.EPERM,
+    errno.EXDEV,
+}
+
+
+def _file_identity(path):
+    """Return the (device, inode) identity for a path."""
+    stat_result = os.stat(path)
+    return (stat_result.st_dev, stat_result.st_ino)
+
+
+def _remove_if_owned(path, owned_identities):
+    """Remove path only when its identity belongs to this process."""
+    try:
+        identity = _file_identity(path)
+    except OSError:
+        return
+    if identity in owned_identities:
+        os.remove(path)
+
+
+def _publish_backup(temp_backup_path, original_copy_path, owned_identities):
+    """Publish a completed temp backup without overwriting an existing backup."""
+    try:
+        os.link(temp_backup_path, original_copy_path)
+        return
+    except OSError as exc:
+        if exc.errno not in HARDLINK_UNSUPPORTED_ERRNOS:
+            raise
+    backup_fd = None
+    try:
+        backup_fd = os.open(
+            original_copy_path,
+            os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+            0o600,
+        )
+        stat_result = os.fstat(backup_fd)
+        owned_identities.add((stat_result.st_dev, stat_result.st_ino))
+        with os.fdopen(backup_fd, 'wb') as destination:
+            backup_fd = None
+            with open(temp_backup_path, 'rb') as source:
+                shutil.copyfileobj(source, destination)
+        shutil.copystat(temp_backup_path, original_copy_path)
+    except BaseException:
+        if backup_fd is not None:
+            try:
+                stat_result = os.fstat(backup_fd)
+                owned_identities.add((stat_result.st_dev, stat_result.st_ino))
+            finally:
+                os.close(backup_fd)
+        _remove_if_owned(original_copy_path, owned_identities)
+        raise
 
 
 def get_file_size(file_path):
@@ -186,18 +245,18 @@ def process_cbz_files(directory, quality, max_height):
                 max_height=max_height,
             )
             print(f"Creating backup: {original_copy_path}")
+            owned_identities = set()
             try:
                 shutil.copy2(filepath, temp_backup_path)
-                os.link(temp_backup_path, original_copy_path)
+                owned_identities.add(_file_identity(temp_backup_path))
+                _publish_backup(
+                    temp_backup_path, original_copy_path, owned_identities
+                )
                 os.replace(temp_output_path, filepath)
             except (Exception, KeyboardInterrupt, SystemExit):
                 replaced = not os.path.exists(temp_output_path)
-                if (
-                    not replaced
-                    and os.path.lexists(original_copy_path)
-                    and os.path.samefile(temp_backup_path, original_copy_path)
-                ):
-                    os.remove(original_copy_path)
+                if not replaced:
+                    _remove_if_owned(original_copy_path, owned_identities)
                 raise
             print(
                 f"✅ Optimized {os.path.basename(filepath)} | "

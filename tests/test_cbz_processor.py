@@ -3,6 +3,7 @@
 Covers main functions using test_mp3_metadata_stripper.py as template.
 """
 
+import errno
 import io
 import shutil
 import zipfile
@@ -264,6 +265,61 @@ def test_process_cbz_files_interrupt_during_replace_cleans_up_backup(
     assert not (tmp_path / "test_original.cbz").exists()
     assert cbz_path.read_bytes() == b"original"
     assert [p.name for p in tmp_path.iterdir()] == ["test.cbz"]
+
+
+def test_process_cbz_files_falls_back_when_hardlinks_unsupported(
+    monkeypatch, tmp_path
+):
+    """Backup succeeds via exclusive copy when the filesystem rejects hard links."""
+    cbz_path = tmp_path / "comic.cbz"
+    cbz_path.write_bytes(b"original")
+    backup_path = tmp_path / "comic_original.cbz"
+
+    def unsupported_link(*_args, **_kwargs):
+        raise OSError(errno.EPERM, "hard links not supported")
+
+    monkeypatch.setattr("scripts.cbz_processor.os.link", unsupported_link)
+    monkeypatch.setattr(
+        "scripts.cbz_processor.compress_cbz", _fake_compress_to_output
+    )
+
+    result = process_cbz_files(str(tmp_path), 80, 1024)
+
+    assert result["success_count"] == 1
+    assert result["failed_count"] == 0
+    assert backup_path.read_bytes() == b"original"
+    assert cbz_path.read_bytes() == b"compressed"
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "comic.cbz",
+        "comic_original.cbz",
+    ]
+
+
+def test_process_cbz_files_fallback_replace_interrupt_cleans_up(
+    monkeypatch, tmp_path
+):
+    """Fallback backup is removed if replacing the original is interrupted."""
+    cbz_path = tmp_path / "comic.cbz"
+    cbz_path.write_bytes(b"original")
+
+    def unsupported_link(*_args, **_kwargs):
+        raise OSError(errno.EPERM, "hard links not supported")
+
+    monkeypatch.setattr("scripts.cbz_processor.os.link", unsupported_link)
+    monkeypatch.setattr(
+        "scripts.cbz_processor.compress_cbz", _fake_compress_to_output
+    )
+    monkeypatch.setattr(
+        "scripts.cbz_processor.os.replace",
+        lambda *a, **kw: (_ for _ in ()).throw(KeyboardInterrupt())
+    )
+
+    with pytest.raises(KeyboardInterrupt):
+        process_cbz_files(str(tmp_path), 80, 1024)
+
+    assert not (tmp_path / "comic_original.cbz").exists()
+    assert cbz_path.read_bytes() == b"original"
+    assert [p.name for p in tmp_path.iterdir()] == ["comic.cbz"]
 
 
 def test_process_cbz_files_does_not_overwrite_concurrent_backup(monkeypatch, tmp_path):
