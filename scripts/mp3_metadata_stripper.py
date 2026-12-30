@@ -24,12 +24,14 @@ from scripts.utils import make_summary_dict
 
 def remove_metadata(audio_file):
     """
-    Remove all metadata from the given audio file and save changes.
+    Remove all metadata from the given audio file.
+    Mutagen's delete() persists the change on its own: MP3 removes ID3v1/ID3v2
+    tags from disk, and MP4 clears and saves the tag atom. Calling save()
+    afterward would re-add an empty ID3v2 tag (with padding) to MP3 files.
     Args:
         audio_file (MP3 | MP4): The audio file object from which to remove metadata.
     """
     audio_file.delete()
-    audio_file.save()
 
 TITLES = {
     "success": "Successfully removed metadata from",
@@ -92,7 +94,7 @@ def remove_metadata_from_audio(directory_path):
                     skipped_count += 1
                     continue
 
-                if audio_file.tags:
+                if audio_file.tags or isinstance(audio_file.tags, ID3):
                     remove_metadata(audio_file)
                     success_count += 1
                     print(f"Metadata removed from: {file_path}")

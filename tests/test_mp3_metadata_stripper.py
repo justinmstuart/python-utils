@@ -4,10 +4,11 @@ Unit tests for mp3_metadata_stripper.py functions.
 These tests cover create_audio_file, remove_metadata, and remove_metadata_from_audio.
 """
 
+import struct
 import pytest
 from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4
-from mutagen.id3 import error
+from mutagen.id3 import ID3, TIT2, error
 from scripts.mp3_metadata_stripper import (
     create_audio_file,
     remove_metadata,
@@ -15,6 +16,17 @@ from scripts.mp3_metadata_stripper import (
 )
 import scripts.mp3_metadata_stripper as mp3
 from tests.test_helpers import run_cli_with_env
+
+
+def _mpeg_frame():
+    """Build one minimal valid MPEG1 Layer III 128kbps 44.1kHz stereo frame."""
+    header = bytes([0xFF, 0xFB, 0x90, 0x00])
+    return header + b"\x00" * (417 - len(header))
+
+
+def _mp4_atom(atom_type, payload):
+    """Build a minimal MP4 atom with a 32-bit size field."""
+    return struct.pack(">I", len(payload) + 8) + atom_type + payload
 
 
 def test_create_audio_file_mp3(tmp_path):
@@ -42,7 +54,7 @@ def test_create_audio_file_other(tmp_path):
 
 
 def test_remove_metadata_calls():
-    """Test remove_metadata calls delete and save on audio file object."""
+    """Test remove_metadata calls delete without re-saving the audio file."""
     class DummyAudio:
         """Dummy audio file for testing delete/save."""
         def __init__(self):
@@ -61,7 +73,95 @@ def test_remove_metadata_calls():
     dummy = DummyAudio()
     remove_metadata(dummy)
     assert dummy.deleted
-    assert dummy.saved
+    assert not dummy.saved
+
+
+def test_remove_metadata_mp3_real_file_strips_tags_without_growing(tmp_path):
+    """Real MP3 keeps audio, starts with MPEG sync, and does not grow."""
+    audio = _mpeg_frame() * 2
+    mp3_path = tmp_path / "tagged.mp3"
+    mp3_path.write_bytes(audio)
+
+    tags = ID3()
+    tags.add(TIT2(encoding=3, text="Title"))
+    tags.save(str(mp3_path))
+    id3v1 = (
+        b"TAG"
+        + b"Title".ljust(30, b"\x00")
+        + b"Artist".ljust(30, b"\x00")
+        + b"Album".ljust(30, b"\x00")
+        + b"2020"
+        + b"\x00" * 30
+        + b"\x00"
+    )
+    with open(mp3_path, "ab") as handle:
+        handle.write(id3v1)
+
+    tagged_size = mp3_path.stat().st_size
+    assert mp3_path.read_bytes().startswith(b"ID3")
+    audio_file = create_audio_file(str(mp3_path))
+    assert audio_file is not None
+    remove_metadata(audio_file)
+
+    result = mp3_path.read_bytes()
+    assert result[:2] != b"ID3"
+    assert result[0] == 0xFF and (result[1] & 0xE0) == 0xE0
+    assert result == audio
+    assert len(result) <= tagged_size
+    assert create_audio_file(str(mp3_path)).tags is None
+
+
+def test_remove_metadata_from_audio_strips_empty_id3_tag(tmp_path):
+    """An empty padded ID3v2 tag left by older versions is removed on rerun."""
+    audio = _mpeg_frame() * 2
+    mp3_path = tmp_path / "empty_tag.mp3"
+    mp3_path.write_bytes(audio)
+    ID3().save(str(mp3_path))
+    assert mp3_path.read_bytes().startswith(b"ID3")
+
+    result = remove_metadata_from_audio(str(tmp_path))
+
+    assert result["success_count"] == 1
+    assert result["skipped_count"] == 0
+    assert result["failed_count"] == 0
+    assert mp3_path.read_bytes() == audio
+
+
+def test_remove_metadata_m4a_real_file_clears_tags_without_growing(tmp_path):
+    """Real M4A tags are removed without padding growth."""
+    data_atom = _mp4_atom(
+        b"data",
+        struct.pack(">II", 1, 0) + "My Title".encode("utf-8"),
+    )
+    ilst = _mp4_atom(b"ilst", _mp4_atom(b"\xa9nam", data_atom))
+    hdlr_payload = b"\x00" * 8 + b"mdir" + b"\x00" * 12 + b"appl\x00"
+    meta = _mp4_atom(
+        b"meta",
+        b"\x00\x00\x00\x00" + _mp4_atom(b"hdlr", hdlr_payload) + ilst,
+    )
+    moov = _mp4_atom(b"moov", _mp4_atom(b"udta", meta))
+    ftyp = _mp4_atom(
+        b"ftyp",
+        b"M4A " + struct.pack(">I", 0) + b"M4A mp42isom",
+    )
+    mdat = _mp4_atom(b"mdat", b"\x00" * 64)
+    m4a_path = tmp_path / "tagged.m4a"
+    m4a_path.write_bytes(ftyp + moov + mdat)
+
+    original_size = m4a_path.stat().st_size
+    audio_file = create_audio_file(str(m4a_path))
+    assert audio_file is not None
+    assert audio_file.tags
+    remove_metadata(audio_file)
+
+    result_bytes = m4a_path.read_bytes()
+    assert len(result_bytes) <= original_size
+    assert b"mdat" in result_bytes
+    assert b"My Title" not in result_bytes
+    assert len(result_bytes) < original_size
+    stripped_file = create_audio_file(str(m4a_path))
+    assert stripped_file is not None
+    assert stripped_file.tags == {}
 
 
 def test_remove_metadata_from_audio_invalid_dir(tmp_path):
