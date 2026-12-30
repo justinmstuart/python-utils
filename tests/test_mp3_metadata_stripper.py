@@ -111,6 +111,22 @@ def test_remove_metadata_mp3_real_file_strips_tags_without_growing(tmp_path):
     assert create_audio_file(str(mp3_path)).tags is None
 
 
+def test_remove_metadata_from_audio_strips_empty_id3_tag(tmp_path):
+    """An empty padded ID3v2 tag left by older versions is removed on rerun."""
+    audio = _mpeg_frame() * 2
+    mp3_path = tmp_path / "empty_tag.mp3"
+    mp3_path.write_bytes(audio)
+    ID3().save(str(mp3_path))
+    assert mp3_path.read_bytes().startswith(b"ID3")
+
+    result = remove_metadata_from_audio(str(tmp_path))
+
+    assert result["success_count"] == 1
+    assert result["skipped_count"] == 0
+    assert result["failed_count"] == 0
+    assert mp3_path.read_bytes() == audio
+
+
 def test_remove_metadata_m4a_real_file_clears_tags_without_growing(tmp_path):
     """Real M4A tags are removed without padding growth."""
     data_atom = _mp4_atom(
@@ -140,6 +156,9 @@ def test_remove_metadata_m4a_real_file_clears_tags_without_growing(tmp_path):
 
     result_bytes = m4a_path.read_bytes()
     assert len(result_bytes) <= original_size
+    assert b"mdat" in result_bytes
+    assert b"My Title" not in result_bytes
+    assert len(result_bytes) < original_size
     stripped_file = create_audio_file(str(m4a_path))
     assert stripped_file is not None
     assert stripped_file.tags == {}

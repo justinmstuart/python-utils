@@ -169,11 +169,11 @@ def process_cbz_files(directory, quality, max_height):
     def backup_and_compress_cbz(filepath, filename, source_directory):
         base, ext = os.path.splitext(filename)
         original_copy_path = os.path.join(source_directory, f"{base}_original{ext}")
-        backup_existed = os.path.lexists(original_copy_path)
         fd, temp_output_path = tempfile.mkstemp(
-            prefix=f".{base}.", suffix=ext, dir=source_directory
+            prefix=f".{base}.", suffix=f"{ext}.tmp", dir=source_directory
         )
         os.close(fd)
+        backup_created = False
         try:
             size_saved = compress_cbz(
                 filepath,
@@ -183,10 +183,22 @@ def process_cbz_files(directory, quality, max_height):
             )
             print(f"Creating backup: {original_copy_path}")
             try:
+                backup_fd = os.open(
+                    original_copy_path,
+                    os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+                    0o600,
+                )
+                backup_created = True
+                os.close(backup_fd)
                 shutil.copy2(filepath, original_copy_path)
                 os.replace(temp_output_path, filepath)
-            except Exception:
-                if not backup_existed and os.path.lexists(original_copy_path):
+            except (Exception, KeyboardInterrupt, SystemExit):
+                replaced = not os.path.exists(temp_output_path)
+                if (
+                    backup_created
+                    and not replaced
+                    and os.path.lexists(original_copy_path)
+                ):
                     os.remove(original_copy_path)
                 raise
             print(

@@ -4,6 +4,7 @@ Covers main functions using test_mp3_metadata_stripper.py as template.
 """
 
 import io
+import shutil
 import zipfile
 import tempfile
 
@@ -52,6 +53,13 @@ def patch_env_and_prompt(monkeypatch, tmp_path):
     monkeypatch.setenv("MP3_METADATA_STRIPPER_DIR", str(tmp_path))
     # Patch get_directory_from_env_or_prompt to always return tmp_path
     monkeypatch.setattr("scripts.utils.get_directory_from_env_or_prompt", lambda var: str(tmp_path))
+
+
+def _fake_compress_to_output(_filepath, output_path=None, **_kwargs):
+    """Write deterministic compressed bytes to output_path and return savings."""
+    with open(output_path, "wb") as handle:
+        handle.write(b"compressed")
+    return 1.5
 
 
 def test_cbz_main_runs(monkeypatch, tmp_path):
@@ -176,6 +184,39 @@ def test_process_cbz_files_backup_error(monkeypatch, tmp_path):
     assert not (tmp_path / "test_original.cbz").exists()
     assert cbz_path.read_bytes() == b"original"
     assert [p.name for p in tmp_path.iterdir()] == ["test.cbz"]
+
+
+def test_process_cbz_files_interrupt_cleans_up_partial_backup(monkeypatch, tmp_path):
+    """KeyboardInterrupt during backup copy removes the partial backup."""
+    cbz_path = tmp_path / "test.cbz"
+    cbz_path.write_bytes(b"original")
+
+    def fake_compress(_filepath, output_path=None, **_kwargs):
+        with open(output_path, "wb") as handle:
+            handle.write(b"compressed")
+        return 0.5
+
+    real_copy2 = shutil.copy2
+
+    def interrupted_copy2(_src, dst, *_args, **_kwargs):
+        with open(dst, "wb") as handle:
+            handle.write(b"partial")
+        raise KeyboardInterrupt()
+
+    monkeypatch.setattr("scripts.cbz_processor.compress_cbz", fake_compress)
+    monkeypatch.setattr("scripts.cbz_processor.shutil.copy2", interrupted_copy2)
+    with pytest.raises(KeyboardInterrupt):
+        process_cbz_files(str(tmp_path), 80, 1024)
+
+    assert cbz_path.read_bytes() == b"original"
+    assert not (tmp_path / "test_original.cbz").exists()
+    assert [p.name for p in tmp_path.iterdir()] == ["test.cbz"]
+
+    monkeypatch.setattr("scripts.cbz_processor.shutil.copy2", real_copy2)
+    result = process_cbz_files(str(tmp_path), 80, 1024)
+    assert result["success_count"] == 1
+    assert (tmp_path / "test_original.cbz").read_bytes() == b"original"
+    assert cbz_path.read_bytes() == b"compressed"
 
 
 def test_process_cbz_files_replace_error_cleans_up_backup(monkeypatch, tmp_path):
@@ -466,11 +507,9 @@ def test_process_cbz_files_success_path(monkeypatch, tmp_path, capsys):
     with zipfile.ZipFile(cbz_path, 'w') as zf:
         zf.writestr("image.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 100)
 
-    # Mock compress_cbz to return a valid size saved value
-    def mock_compress_cbz(_filepath, **_kwargs):
-        return 1.5  # Simulate 1.5 MB saved
-
-    monkeypatch.setattr("scripts.cbz_processor.compress_cbz", mock_compress_cbz)
+    monkeypatch.setattr(
+        "scripts.cbz_processor.compress_cbz", _fake_compress_to_output
+    )
 
     result = process_cbz_files(str(tmp_path), 80, 1024)
     out = capsys.readouterr().out
@@ -479,6 +518,12 @@ def test_process_cbz_files_success_path(monkeypatch, tmp_path, capsys):
     assert "Optimized" in out or "Creating backup" in out
     assert result["success_count"] == 1
     assert result["failed_count"] == 0
+    assert cbz_path.read_bytes() == b"compressed"
+    assert (tmp_path / "test_original.cbz").exists()
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "test.cbz",
+        "test_original.cbz",
+    ]
 
 
 def test_compress_cbz_preserves_non_image_files_and_image_names(tmp_path):
@@ -559,12 +604,36 @@ def test_process_cbz_files_recursive_discovers_nested_cbz(monkeypatch, tmp_path)
     cbz_path = nested_dir / "book.cbz"
     cbz_path.write_bytes(b"dummy")
 
-    monkeypatch.setattr("scripts.cbz_processor.compress_cbz", lambda *_a, **_kw: 1.0)
+    monkeypatch.setattr(
+        "scripts.cbz_processor.compress_cbz", _fake_compress_to_output
+    )
 
     result = process_cbz_files(str(tmp_path), 80, 1024)
 
     assert result["success_count"] == 1
     assert (nested_dir / "book_original.cbz").exists()
+    assert cbz_path.read_bytes() == b"compressed"
+
+
+def test_process_cbz_files_ignores_leftover_temp_archive(monkeypatch, tmp_path):
+    """Leftover temp output is skipped instead of processed as a CBZ."""
+    cbz_path = tmp_path / "comic.cbz"
+    cbz_path.write_bytes(b"original")
+    stale_temp = tmp_path / ".comic.leftover.cbz.tmp"
+    stale_temp.write_bytes(b"incomplete")
+
+    monkeypatch.setattr(
+        "scripts.cbz_processor.compress_cbz", _fake_compress_to_output
+    )
+
+    result = process_cbz_files(str(tmp_path), 80, 1024)
+
+    assert result["success_count"] == 1
+    assert result["skipped_count"] == 1
+    assert result["failed_count"] == 0
+    assert cbz_path.read_bytes() == b"compressed"
+    assert (tmp_path / "comic_original.cbz").read_bytes() == b"original"
+    assert stale_temp.exists()
 
 
 def test_process_cbz_files_case_insensitive_extension(monkeypatch, tmp_path):
@@ -572,12 +641,15 @@ def test_process_cbz_files_case_insensitive_extension(monkeypatch, tmp_path):
     cbz_path = tmp_path / "Book.CBZ"
     cbz_path.write_bytes(b"dummy")
 
-    monkeypatch.setattr("scripts.cbz_processor.compress_cbz", lambda *_a, **_kw: 1.0)
+    monkeypatch.setattr(
+        "scripts.cbz_processor.compress_cbz", _fake_compress_to_output
+    )
 
     result = process_cbz_files(str(tmp_path), 80, 1024)
 
     assert result["success_count"] == 1
     assert (tmp_path / "Book_original.CBZ").exists()
+    assert cbz_path.read_bytes() == b"compressed"
 
 
 def test_process_cbz_files_same_name_different_subdirectories(monkeypatch, tmp_path):
@@ -586,16 +658,22 @@ def test_process_cbz_files_same_name_different_subdirectories(monkeypatch, tmp_p
     folder_b = tmp_path / "b"
     folder_a.mkdir()
     folder_b.mkdir()
-    (folder_a / "comic.cbz").write_bytes(b"dummy")
-    (folder_b / "comic.cbz").write_bytes(b"dummy")
+    file_a = folder_a / "comic.cbz"
+    file_b = folder_b / "comic.cbz"
+    file_a.write_bytes(b"dummy")
+    file_b.write_bytes(b"dummy")
 
-    monkeypatch.setattr("scripts.cbz_processor.compress_cbz", lambda *_a, **_kw: 1.0)
+    monkeypatch.setattr(
+        "scripts.cbz_processor.compress_cbz", _fake_compress_to_output
+    )
 
     result = process_cbz_files(str(tmp_path), 80, 1024)
 
     assert result["success_count"] == 2
     assert (folder_a / "comic_original.cbz").exists()
     assert (folder_b / "comic_original.cbz").exists()
+    assert file_a.read_bytes() == b"compressed"
+    assert file_b.read_bytes() == b"compressed"
 
 
 def test_process_cbz_files_repeated_run_preserves_backup(

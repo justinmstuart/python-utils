@@ -94,7 +94,7 @@ def remove_metadata_from_audio(directory_path):
                     skipped_count += 1
                     continue
 
-                if audio_file.tags:
+                if audio_file.tags or isinstance(audio_file.tags, ID3):
                     remove_metadata(audio_file)
                     success_count += 1
                     print(f"Metadata removed from: {file_path}")
