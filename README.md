@@ -149,7 +149,7 @@ Processing complete. 🥳
 python -m scripts.mp3_metadata_stripper --directory ~/Music
 ```
 
-**Behavior and output:** Removes metadata from files that have tags, skips files with no metadata and files it cannot open/parse, and prints progress and a summary.
+**Behavior and output:** Removes metadata from files that have tags, skips files with no metadata and files it cannot open/parse, and prints progress and a summary. Tag removal deletes the existing tags directly without writing a new empty ID3v2 header back to MP3 files.
 
 ```text
 📁 Processing directory: /home/user/Music
@@ -183,7 +183,7 @@ Processing complete. 🥳
 python -m scripts.cbz_processor --directory ~/comics --quality 80 --max-height 1024
 ```
 
-**Behavior and output:** For each `.cbz` file without an existing backup, creates a backup named `<filename>_original.cbz` in the same directory, rewrites the archive with optimized images, and reports the space saved in MB. Backup archives (`*_original.cbz`) and files whose backup already exists are skipped. Non-CBZ files are counted as skipped.
+**Behavior and output:** For each `.cbz` file without an existing backup, compresses the archive to a temporary file, creates a backup named `<filename>_original.cbz` only after compression succeeds, replaces the original with the optimized archive, and reports the space saved in MB. If compression fails, the original archive is left untouched, no backup is created, and a later run retries the file. Backup archives (`*_original.cbz`) and files whose backup already exists are skipped. Non-CBZ files are counted as skipped.
 
 ```text
 📁 Processing directory: /home/user/comics
@@ -198,7 +198,7 @@ Processing complete. 🥳
 🛑 Failed to process 0
 ```
 
-**Safety:** Overwrites the original `.cbz` in place only when no backup exists yet; creates the `<filename>_original.cbz` backup first and never overwrites an existing backup. Verify the optimized archive before deleting backups with `cbz_clean_up.py`. Zip extraction rejects unsafe paths (zip-slip).
+**Safety:** Overwrites the original `.cbz` in place only when no backup exists yet; creates the `<filename>_original.cbz` backup only after compression succeeds, and never overwrites an existing backup. A failed attempt does not leave a backup behind, so the archive is retried on the next run. Verify the optimized archive before deleting backups with `cbz_clean_up.py`. Zip extraction rejects unsafe paths (zip-slip).
 
 ### cbz_clean_up.py
 
