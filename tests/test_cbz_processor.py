@@ -242,6 +242,56 @@ def test_process_cbz_files_replace_error_cleans_up_backup(monkeypatch, tmp_path)
     assert [p.name for p in tmp_path.iterdir()] == ["test.cbz"]
 
 
+def test_process_cbz_files_interrupt_during_replace_cleans_up_backup(
+    monkeypatch, tmp_path
+):
+    """KeyboardInterrupt while replacing the archive removes the published backup."""
+    cbz_path = tmp_path / "test.cbz"
+    cbz_path.write_bytes(b"original")
+
+    def fake_compress(_filepath, output_path=None, **_kwargs):
+        with open(output_path, "wb") as handle:
+            handle.write(b"compressed")
+        return 0.5
+
+    monkeypatch.setattr("scripts.cbz_processor.compress_cbz", fake_compress)
+    monkeypatch.setattr(
+        "scripts.cbz_processor.os.replace",
+        lambda *a, **kw: (_ for _ in ()).throw(KeyboardInterrupt())
+    )
+    with pytest.raises(KeyboardInterrupt):
+        process_cbz_files(str(tmp_path), 80, 1024)
+    assert not (tmp_path / "test_original.cbz").exists()
+    assert cbz_path.read_bytes() == b"original"
+    assert [p.name for p in tmp_path.iterdir()] == ["test.cbz"]
+
+
+def test_process_cbz_files_does_not_overwrite_concurrent_backup(monkeypatch, tmp_path):
+    """A backup published during compression is preserved and not overwritten."""
+    cbz_path = tmp_path / "comic.cbz"
+    cbz_path.write_bytes(b"original")
+    backup_path = tmp_path / "comic_original.cbz"
+
+    def fake_compress(_filepath, output_path=None, **_kwargs):
+        with open(output_path, "wb") as handle:
+            handle.write(b"compressed")
+        backup_path.write_bytes(b"other backup")
+        return 0.5
+
+    monkeypatch.setattr("scripts.cbz_processor.compress_cbz", fake_compress)
+
+    result = process_cbz_files(str(tmp_path), 80, 1024)
+
+    assert result["failed_count"] == 1
+    assert result["success_count"] == 0
+    assert backup_path.read_bytes() == b"other backup"
+    assert cbz_path.read_bytes() == b"original"
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "comic.cbz",
+        "comic_original.cbz",
+    ]
+
+
 def test_process_cbz_files_compress_error(monkeypatch, tmp_path):
     """
     Simulate error in compress_cbz during process_cbz_files.

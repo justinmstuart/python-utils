@@ -172,9 +172,13 @@ def process_cbz_files(directory, quality, max_height):
         fd, temp_output_path = tempfile.mkstemp(
             prefix=".cbz-", suffix=".tmp", dir=source_directory
         )
-        os.close(fd)
-        backup_created = False
+        temp_backup_path = None
         try:
+            os.close(fd)
+            backup_fd, temp_backup_path = tempfile.mkstemp(
+                prefix=".cbz-", suffix=".bak", dir=source_directory
+            )
+            os.close(backup_fd)
             size_saved = compress_cbz(
                 filepath,
                 output_path=temp_output_path,
@@ -183,21 +187,15 @@ def process_cbz_files(directory, quality, max_height):
             )
             print(f"Creating backup: {original_copy_path}")
             try:
-                backup_fd = os.open(
-                    original_copy_path,
-                    os.O_CREAT | os.O_EXCL | os.O_WRONLY,
-                    0o600,
-                )
-                backup_created = True
-                os.close(backup_fd)
-                shutil.copy2(filepath, original_copy_path)
+                shutil.copy2(filepath, temp_backup_path)
+                os.link(temp_backup_path, original_copy_path)
                 os.replace(temp_output_path, filepath)
             except (Exception, KeyboardInterrupt, SystemExit):
                 replaced = not os.path.exists(temp_output_path)
                 if (
-                    backup_created
-                    and not replaced
+                    not replaced
                     and os.path.lexists(original_copy_path)
+                    and os.path.samefile(temp_backup_path, original_copy_path)
                 ):
                     os.remove(original_copy_path)
                 raise
@@ -207,8 +205,9 @@ def process_cbz_files(directory, quality, max_height):
             )
             return size_saved
         finally:
-            if os.path.exists(temp_output_path):
-                os.remove(temp_output_path)
+            for temp_path in (temp_output_path, temp_backup_path):
+                if temp_path and os.path.exists(temp_path):
+                    os.remove(temp_path)
 
     for source_directory, _, filenames in os.walk(directory):
         for filename in filenames:
