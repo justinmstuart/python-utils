@@ -636,6 +636,24 @@ def test_process_cbz_files_ignores_leftover_temp_archive(monkeypatch, tmp_path):
     assert stale_temp.exists()
 
 
+def test_process_cbz_files_long_filename_temp_path(monkeypatch, tmp_path):
+    """Long but valid filenames still fit with the backup and temp path names."""
+    cbz_path = tmp_path / ("a" * 240 + ".cbz")
+    cbz_path.write_bytes(b"original")
+    backup_path = tmp_path / ("a" * 240 + "_original.cbz")
+
+    monkeypatch.setattr(
+        "scripts.cbz_processor.compress_cbz", _fake_compress_to_output
+    )
+
+    result = process_cbz_files(str(tmp_path), 80, 1024)
+
+    assert result["success_count"] == 1
+    assert result["failed_count"] == 0
+    assert backup_path.read_bytes() == b"original"
+    assert cbz_path.read_bytes() == b"compressed"
+
+
 def test_process_cbz_files_case_insensitive_extension(monkeypatch, tmp_path):
     """Test process_cbz_files accepts uppercase/mixed-case .CBZ extension."""
     cbz_path = tmp_path / "Book.CBZ"

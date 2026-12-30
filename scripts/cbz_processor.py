@@ -170,7 +170,7 @@ def process_cbz_files(directory, quality, max_height):
         base, ext = os.path.splitext(filename)
         original_copy_path = os.path.join(source_directory, f"{base}_original{ext}")
         fd, temp_output_path = tempfile.mkstemp(
-            prefix=f".{base}.", suffix=f"{ext}.tmp", dir=source_directory
+            prefix=".cbz-", suffix=".tmp", dir=source_directory
         )
         os.close(fd)
         backup_created = False
